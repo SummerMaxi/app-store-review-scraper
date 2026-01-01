@@ -1,0 +1,1333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>App Store Review Scraper</title>
+    <style>
+        /* Apple Design System Variables */
+        :root {
+            --background: #f5f5f7;
+            --surface: #ffffff;
+            --surface-secondary: #fbfbfd;
+            --border: #d2d2d7;
+            --border-light: #e8e8ed;
+            --text-primary: #1d1d1f;
+            --text-secondary: #86868b;
+            --text-tertiary: #aeaeb2;
+            --accent: #0071e3;
+            --accent-hover: #0077ed;
+            --success: #34c759;
+            --warning: #ff9500;
+            --error: #ff3b30;
+            --star: #ff9500;
+            --font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+            --sidebar-width: 280px;
+            --radius-sm: 8px;
+            --radius-md: 12px;
+            --radius-lg: 16px;
+            --shadow-sm: 0 1px 3px rgba(0,0,0,0.08);
+            --shadow-md: 0 4px 12px rgba(0,0,0,0.08);
+            --shadow-lg: 0 8px 24px rgba(0,0,0,0.12);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: var(--font-family);
+            background: var(--background);
+            color: var(--text-primary);
+            line-height: 1.47059;
+            font-size: 14px;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .app-container {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: var(--sidebar-width);
+            background: var(--surface);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            position: fixed;
+            left: 0;
+            top: 0;
+            z-index: 100;
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            border-bottom: 1px solid var(--border-light);
+        }
+
+        .sidebar-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .sidebar-apps {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px;
+        }
+
+        .app-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 12px;
+            border-radius: var(--radius-md);
+            cursor: pointer;
+            transition: background 0.15s ease;
+            position: relative;
+        }
+
+        .app-item:hover {
+            background: var(--background);
+        }
+
+        .app-item.active {
+            background: var(--accent);
+            color: white;
+        }
+
+        .app-item.active .app-meta {
+            color: rgba(255,255,255,0.8);
+        }
+
+        .app-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: var(--radius-sm);
+            object-fit: cover;
+            box-shadow: var(--shadow-sm);
+            flex-shrink: 0;
+        }
+
+        .app-icon-placeholder {
+            width: 40px;
+            height: 40px;
+            border-radius: var(--radius-sm);
+            background: var(--border-light);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-tertiary);
+            font-size: 18px;
+            flex-shrink: 0;
+        }
+
+        .app-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .app-name {
+            font-size: 14px;
+            font-weight: 500;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .app-meta {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .app-remove {
+            opacity: 0;
+            padding: 4px 6px;
+            border: none;
+            background: none;
+            color: var(--text-tertiary);
+            cursor: pointer;
+            border-radius: 4px;
+            transition: all 0.15s;
+            font-size: 12px;
+        }
+
+        .app-item:hover .app-remove {
+            opacity: 1;
+        }
+
+        .app-remove:hover {
+            background: var(--error);
+            color: white;
+        }
+
+        .sidebar-footer {
+            padding: 12px;
+            border-top: 1px solid var(--border-light);
+        }
+
+        .add-app-btn {
+            width: 100%;
+            padding: 10px 16px;
+            border: 1px dashed var(--border);
+            border-radius: var(--radius-md);
+            background: transparent;
+            color: var(--text-secondary);
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.15s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-family: inherit;
+        }
+
+        .add-app-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+            background: rgba(0,113,227,0.04);
+        }
+
+        /* Main Content */
+        .main-content {
+            flex: 1;
+            margin-left: var(--sidebar-width);
+            padding: 32px;
+            min-height: 100vh;
+        }
+
+        .content-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 24px;
+            flex-wrap: wrap;
+            gap: 16px;
+        }
+
+        .app-header-info {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .app-header-icon {
+            width: 64px;
+            height: 64px;
+            border-radius: var(--radius-md);
+            box-shadow: var(--shadow-md);
+            object-fit: cover;
+        }
+
+        .app-header-details h1 {
+            font-size: 24px;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .app-header-details .developer {
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border-radius: 980px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.15s;
+            border: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-family: inherit;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: var(--accent-hover);
+        }
+
+        .btn-secondary {
+            background: var(--background);
+            color: var(--text-primary);
+            border: 1px solid var(--border);
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: var(--border-light);
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: var(--surface);
+            border: 1px solid var(--border-light);
+            border-radius: var(--radius-lg);
+            padding: 20px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 4px;
+        }
+
+        .stat-label {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        /* Filter Bar */
+        .filter-bar {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .filter-bar select,
+        .filter-bar input {
+            padding: 8px 12px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            font-size: 13px;
+            background: var(--surface);
+            font-family: inherit;
+            color: var(--text-primary);
+        }
+
+        .filter-bar select:focus,
+        .filter-bar input:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        .filter-bar input {
+            min-width: 200px;
+        }
+
+        /* Reviews Section */
+        .reviews-section {
+            background: var(--surface);
+            border: 1px solid var(--border-light);
+            border-radius: var(--radius-lg);
+            overflow: hidden;
+        }
+
+        .reviews-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-light);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .reviews-header h2 {
+            font-size: 17px;
+            font-weight: 600;
+        }
+
+        .reviews-count {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .reviews-list {
+            max-height: 600px;
+            overflow-y: auto;
+        }
+
+        .review-card {
+            padding: 20px;
+            border-bottom: 1px solid var(--border-light);
+            transition: background 0.15s;
+        }
+
+        .review-card:last-child {
+            border-bottom: none;
+        }
+
+        .review-card:hover {
+            background: var(--surface-secondary);
+        }
+
+        .review-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 8px;
+            gap: 12px;
+        }
+
+        .review-author {
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .review-stars {
+            color: var(--star);
+            font-size: 14px;
+            letter-spacing: 1px;
+            flex-shrink: 0;
+        }
+
+        .review-meta {
+            display: flex;
+            gap: 16px;
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+
+        .review-title {
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 8px;
+            color: var(--text-primary);
+        }
+
+        .review-content {
+            font-size: 14px;
+            color: var(--text-primary);
+            line-height: 1.5;
+        }
+
+        /* Modal */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.2s;
+        }
+
+        .modal-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .modal {
+            background: var(--surface);
+            border-radius: var(--radius-lg);
+            width: 100%;
+            max-width: 480px;
+            box-shadow: var(--shadow-lg);
+            transform: scale(0.95);
+            transition: transform 0.2s;
+        }
+
+        .modal-overlay.active .modal {
+            transform: scale(1);
+        }
+
+        .modal-header {
+            padding: 20px 24px;
+            border-bottom: 1px solid var(--border-light);
+        }
+
+        .modal-header h3 {
+            font-size: 17px;
+            font-weight: 600;
+        }
+
+        .modal-body {
+            padding: 24px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group:last-child {
+            margin-bottom: 0;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+        }
+
+        .form-group input,
+        .form-group select {
+            width: 100%;
+            padding: 12px 16px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            font-size: 14px;
+            font-family: inherit;
+            transition: border-color 0.15s;
+            background: var(--surface);
+            color: var(--text-primary);
+        }
+
+        .form-group input:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        .form-hint {
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-top: 6px;
+        }
+
+        .modal-footer {
+            padding: 16px 24px;
+            border-top: 1px solid var(--border-light);
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+        }
+
+        /* Empty State */
+        .empty-state {
+            text-align: center;
+            padding: 80px 40px;
+        }
+
+        .empty-state-icon {
+            font-size: 64px;
+            margin-bottom: 16px;
+        }
+
+        .empty-state h3 {
+            font-size: 20px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .empty-state p {
+            color: var(--text-secondary);
+            margin-bottom: 24px;
+        }
+
+        /* Loading */
+        .loading-state {
+            text-align: center;
+            padding: 60px 40px;
+        }
+
+        .spinner {
+            width: 32px;
+            height: 32px;
+            border: 3px solid var(--border-light);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin: 0 auto 16px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            padding: 16px 20px;
+            box-shadow: var(--shadow-lg);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            transform: translateY(100px);
+            opacity: 0;
+            transition: all 0.3s;
+            z-index: 2000;
+            max-width: 400px;
+        }
+
+        .toast.visible {
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        .toast.success {
+            border-left: 3px solid var(--success);
+        }
+
+        .toast.error {
+            border-left: 3px solid var(--error);
+        }
+
+        .toast.info {
+            border-left: 3px solid var(--accent);
+        }
+
+        /* Progress Bar */
+        .progress-container {
+            background: var(--surface);
+            border: 1px solid var(--border-light);
+            border-radius: var(--radius-lg);
+            padding: 20px;
+            margin-bottom: 24px;
+        }
+
+        .progress-text {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+        }
+
+        .progress-bar {
+            height: 6px;
+            background: var(--border-light);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--accent);
+            transition: width 0.3s ease;
+            border-radius: 3px;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .sidebar {
+                width: 100%;
+                height: auto;
+                position: relative;
+                border-right: none;
+                border-bottom: 1px solid var(--border);
+            }
+
+            .main-content {
+                margin-left: 0;
+                padding: 20px;
+            }
+
+            .app-container {
+                flex-direction: column;
+            }
+
+            .sidebar-apps {
+                display: flex;
+                overflow-x: auto;
+                padding: 8px;
+            }
+
+            .app-item {
+                flex-shrink: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h2 class="sidebar-title">My Apps</h2>
+            </div>
+            <div class="sidebar-apps" id="appsList"></div>
+            <div class="sidebar-footer">
+                <button class="add-app-btn" onclick="showAddAppModal()">
+                    <span>+</span> Add App
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <div id="mainContent">
+                <div class="empty-state">
+                    <div class="empty-state-icon">📱</div>
+                    <h3>No App Selected</h3>
+                    <p>Add an app from the sidebar to start viewing reviews</p>
+                    <button class="btn btn-primary" onclick="showAddAppModal()">Add Your First App</button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Add App Modal -->
+    <div class="modal-overlay" id="addAppModal" onclick="handleModalClick(event)">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>Add New App</h3>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="newAppId">App Store ID</label>
+                    <input type="text" id="newAppId" placeholder="e.g., 1546796934">
+                    <p class="form-hint">Find this in the App Store URL: apps.apple.com/app/.../id<strong>123456789</strong></p>
+                </div>
+                <div class="form-group">
+                    <label for="fetchStrategy">Fetch Strategy</label>
+                    <select id="fetchStrategy">
+                        <option value="optimized-fast">Fast (20 Priority Countries)</option>
+                        <option value="major-countries">Major Countries (16)</option>
+                        <option value="all-countries">All Countries (155+)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="maxPagesInput">Max Pages per Country</label>
+                    <input type="number" id="maxPagesInput" value="10" min="1" max="50">
+                    <p class="form-hint">Higher values fetch more reviews but take longer (max 50)</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="hideAddAppModal()">Cancel</button>
+                <button class="btn btn-primary" id="addAppBtn" onclick="addNewApp()">Add App</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="toast"></div>
+
+    <script>
+        // ===============================
+        // APPLICATION STATE
+        // ===============================
+        const state = {
+            apps: [],
+            selectedAppId: null,
+            reviews: {},
+            isLoading: false
+        };
+
+        const STORAGE_KEYS = {
+            APPS: 'reviewScraper_apps',
+            SELECTED_APP: 'reviewScraper_selectedApp',
+            REVIEWS_PREFIX: 'reviewScraper_reviews_'
+        };
+
+        // ===============================
+        // LOCAL STORAGE
+        // ===============================
+        function loadFromLocalStorage() {
+            try {
+                const apps = localStorage.getItem(STORAGE_KEYS.APPS);
+                state.apps = apps ? JSON.parse(apps) : [];
+
+                const selectedApp = localStorage.getItem(STORAGE_KEYS.SELECTED_APP);
+                state.selectedAppId = selectedApp || null;
+
+                state.apps.forEach(app => {
+                    const reviews = localStorage.getItem(STORAGE_KEYS.REVIEWS_PREFIX + app.id);
+                    if (reviews) {
+                        state.reviews[app.id] = JSON.parse(reviews);
+                    }
+                });
+            } catch (e) {
+                console.error('Error loading from localStorage:', e);
+            }
+        }
+
+        function saveAppsToLocalStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.APPS, JSON.stringify(state.apps));
+            } catch (e) {
+                console.error('Error saving apps:', e);
+            }
+        }
+
+        function saveReviewsToLocalStorage(appId, reviews) {
+            try {
+                localStorage.setItem(STORAGE_KEYS.REVIEWS_PREFIX + appId, JSON.stringify(reviews));
+            } catch (e) {
+                console.warn('localStorage might be full, saving to backend only');
+            }
+        }
+
+        function saveSelectedApp(appId) {
+            localStorage.setItem(STORAGE_KEYS.SELECTED_APP, appId || '');
+        }
+
+        // ===============================
+        // API CALLS
+        // ===============================
+        async function fetchAppInfo(appId) {
+            const response = await fetch(`/api/app-info/${appId}`);
+            const data = await response.json();
+            if (!data.success) throw new Error(data.error);
+            return data.app;
+        }
+
+        async function fetchReviews(appId, options = {}) {
+            const response = await fetch('/api/fetch-reviews', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    appId,
+                    fetchMode: options.fetchMode || 'optimized-fast',
+                    maxPages: options.maxPages || 10
+                })
+            });
+            const data = await response.json();
+            if (!data.success) throw new Error(data.error);
+            return data.reviews;
+        }
+
+        async function saveReviewsToBackend(appId, reviews) {
+            const app = state.apps.find(a => a.id === appId);
+            try {
+                await fetch('/api/save-reviews', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ appId, reviews, appInfo: app })
+                });
+            } catch (e) {
+                console.warn('Could not save to backend:', e);
+            }
+        }
+
+        async function loadFromBackend() {
+            try {
+                const response = await fetch('/api/saved-apps');
+                const data = await response.json();
+                if (data.success && data.apps.length > 0) {
+                    for (const savedApp of data.apps) {
+                        if (!state.apps.find(a => a.id === savedApp.appId) && savedApp.appInfo) {
+                            state.apps.push(savedApp.appInfo);
+
+                            // Load reviews from backend
+                            const reviewsResponse = await fetch(`/api/load-reviews/${savedApp.appId}`);
+                            const reviewsData = await reviewsResponse.json();
+                            if (reviewsData.success && reviewsData.reviews) {
+                                state.reviews[savedApp.appId] = reviewsData.reviews;
+                            }
+                        }
+                    }
+                    saveAppsToLocalStorage();
+                }
+            } catch (e) {
+                console.warn('Could not load from backend:', e);
+            }
+        }
+
+        // ===============================
+        // UI RENDERING
+        // ===============================
+        function renderSidebar() {
+            const container = document.getElementById('appsList');
+
+            if (state.apps.length === 0) {
+                container.innerHTML = `
+                    <div style="padding: 20px; text-align: center; color: var(--text-tertiary); font-size: 13px;">
+                        No apps added yet
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = state.apps.map(app => `
+                <div class="app-item ${app.id === state.selectedAppId ? 'active' : ''}"
+                     onclick="selectApp('${app.id}')">
+                    ${app.icon
+                        ? `<img class="app-icon" src="${app.icon}" alt="${escapeHtml(app.name)}" onerror="this.style.display='none'">`
+                        : `<div class="app-icon-placeholder">📱</div>`
+                    }
+                    <div class="app-info">
+                        <div class="app-name">${escapeHtml(app.name || 'Unknown App')}</div>
+                        <div class="app-meta">${state.reviews[app.id]?.length || 0} reviews</div>
+                    </div>
+                    <button class="app-remove" onclick="event.stopPropagation(); removeApp('${app.id}')" title="Remove">✕</button>
+                </div>
+            `).join('');
+        }
+
+        function renderMainContent() {
+            const container = document.getElementById('mainContent');
+
+            if (!state.selectedAppId) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">📱</div>
+                        <h3>No App Selected</h3>
+                        <p>Add an app from the sidebar to start viewing reviews</p>
+                        <button class="btn btn-primary" onclick="showAddAppModal()">Add Your First App</button>
+                    </div>
+                `;
+                return;
+            }
+
+            const app = state.apps.find(a => a.id === state.selectedAppId);
+            if (!app) {
+                state.selectedAppId = null;
+                saveSelectedApp(null);
+                renderMainContent();
+                return;
+            }
+
+            const reviews = state.reviews[state.selectedAppId] || [];
+            const writtenReviews = reviews.filter(r => r.content && r.content.trim().length > 0);
+            const stats = calculateStats(writtenReviews);
+
+            container.innerHTML = `
+                <!-- App Header -->
+                <div class="content-header">
+                    <div class="app-header-info">
+                        ${app.icon
+                            ? `<img class="app-header-icon" src="${app.icon}" alt="${escapeHtml(app.name)}">`
+                            : `<div class="app-header-icon" style="background: var(--border-light); display: flex; align-items: center; justify-content: center; font-size: 32px;">📱</div>`
+                        }
+                        <div class="app-header-details">
+                            <h1>${escapeHtml(app.name || 'Unknown App')}</h1>
+                            <p class="developer">${escapeHtml(app.developer || 'Unknown Developer')}</p>
+                        </div>
+                    </div>
+                    <div class="header-actions">
+                        <button class="btn btn-primary" onclick="refreshReviews()" ${state.isLoading ? 'disabled' : ''}>
+                            ${state.isLoading ? '⏳ Fetching...' : '🔄 Refresh Reviews'}
+                        </button>
+                        <button class="btn btn-secondary" onclick="exportData('json')" ${writtenReviews.length === 0 ? 'disabled' : ''}>
+                            Export JSON
+                        </button>
+                        <button class="btn btn-secondary" onclick="exportData('csv')" ${writtenReviews.length === 0 ? 'disabled' : ''}>
+                            Export CSV
+                        </button>
+                    </div>
+                </div>
+
+                ${state.isLoading ? `
+                    <div class="progress-container" id="progressContainer">
+                        <div class="progress-text" id="progressText">Fetching reviews...</div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+                        </div>
+                    </div>
+                ` : ''}
+
+                <!-- Stats Grid -->
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-value">${stats.totalReviews.toLocaleString()}</div>
+                        <div class="stat-label">Total Reviews</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value">${stats.averageRating}</div>
+                        <div class="stat-label">Average Rating</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value">${Object.keys(stats.versionDistribution).length}</div>
+                        <div class="stat-label">Versions</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value">${Object.keys(stats.countryDistribution).length}</div>
+                        <div class="stat-label">Countries</div>
+                    </div>
+                </div>
+
+                <!-- Filters -->
+                <div class="filter-bar">
+                    <select id="filterRating" onchange="applyFilters()">
+                        <option value="">All Ratings</option>
+                        <option value="5">★★★★★ (5)</option>
+                        <option value="4">★★★★☆ (4)</option>
+                        <option value="3">★★★☆☆ (3)</option>
+                        <option value="2">★★☆☆☆ (2)</option>
+                        <option value="1">★☆☆☆☆ (1)</option>
+                    </select>
+                    <select id="filterVersion" onchange="applyFilters()">
+                        <option value="">All Versions</option>
+                        ${Object.keys(stats.versionDistribution).sort().reverse().map(v =>
+                            `<option value="${escapeHtml(v)}">${escapeHtml(v)} (${stats.versionDistribution[v]})</option>`
+                        ).join('')}
+                    </select>
+                    <select id="filterCountry" onchange="applyFilters()">
+                        <option value="">All Countries</option>
+                        ${Object.entries(stats.countryDistribution).sort((a, b) => b[1] - a[1]).map(([c, count]) =>
+                            `<option value="${c}">${c} (${count})</option>`
+                        ).join('')}
+                    </select>
+                    <input type="text" id="filterKeyword" placeholder="Search reviews..." oninput="applyFilters()">
+                </div>
+
+                <!-- Reviews List -->
+                <div class="reviews-section">
+                    <div class="reviews-header">
+                        <h2>Reviews</h2>
+                        <span class="reviews-count" id="reviewCount">${writtenReviews.length} reviews</span>
+                    </div>
+                    <div class="reviews-list" id="reviewsList">
+                        ${renderReviews(writtenReviews)}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderReviews(reviews) {
+            if (reviews.length === 0) {
+                return `
+                    <div class="empty-state" style="padding: 40px;">
+                        <h3>No Reviews Found</h3>
+                        <p>Try refreshing or adjusting your filters</p>
+                    </div>
+                `;
+            }
+
+            return reviews.slice(0, 100).map(review => `
+                <div class="review-card">
+                    <div class="review-header">
+                        <span class="review-author">${escapeHtml(review.author)}</span>
+                        <span class="review-stars">${'★'.repeat(review.rating)}${'☆'.repeat(5 - review.rating)}</span>
+                    </div>
+                    <div class="review-meta">
+                        <span>v${escapeHtml(review.version || 'Unknown')}</span>
+                        <span>${review.country || 'Unknown'}</span>
+                        <span>${formatDate(review.date)}</span>
+                    </div>
+                    ${review.title ? `<div class="review-title">${escapeHtml(review.title)}</div>` : ''}
+                    <div class="review-content">${escapeHtml(review.content)}</div>
+                </div>
+            `).join('') + (reviews.length > 100 ? `
+                <div style="padding: 20px; text-align: center; color: var(--text-secondary);">
+                    Showing first 100 of ${reviews.length} reviews. Use filters to narrow down.
+                </div>
+            ` : '');
+        }
+
+        // ===============================
+        // APP MANAGEMENT
+        // ===============================
+        async function addNewApp() {
+            const appId = document.getElementById('newAppId').value.trim();
+            const fetchMode = document.getElementById('fetchStrategy').value;
+            const maxPages = parseInt(document.getElementById('maxPagesInput').value) || 10;
+
+            if (!appId) {
+                showToast('Please enter an App ID', 'error');
+                return;
+            }
+
+            if (state.apps.find(a => a.id === appId)) {
+                showToast('This app is already added', 'error');
+                hideAddAppModal();
+                return;
+            }
+
+            const addBtn = document.getElementById('addAppBtn');
+            addBtn.disabled = true;
+            addBtn.textContent = 'Adding...';
+
+            try {
+                showToast('Fetching app info...', 'info');
+                const appInfo = await fetchAppInfo(appId);
+
+                state.apps.push(appInfo);
+                saveAppsToLocalStorage();
+
+                state.selectedAppId = appId;
+                saveSelectedApp(appId);
+
+                hideAddAppModal();
+                renderSidebar();
+
+                state.isLoading = true;
+                renderMainContent();
+
+                showToast(`Fetching reviews for ${appInfo.name}...`, 'info');
+                const reviews = await fetchReviews(appId, { fetchMode, maxPages });
+
+                state.reviews[appId] = reviews;
+                saveReviewsToLocalStorage(appId, reviews);
+                saveReviewsToBackend(appId, reviews);
+
+                state.isLoading = false;
+                renderSidebar();
+                renderMainContent();
+
+                const writtenCount = reviews.filter(r => r.content && r.content.trim().length > 0).length;
+                showToast(`Added ${appInfo.name} with ${writtenCount} reviews`, 'success');
+
+            } catch (error) {
+                showToast(`Error: ${error.message}`, 'error');
+                state.isLoading = false;
+                renderMainContent();
+            } finally {
+                addBtn.disabled = false;
+                addBtn.textContent = 'Add App';
+            }
+        }
+
+        function selectApp(appId) {
+            state.selectedAppId = appId;
+            saveSelectedApp(appId);
+            renderSidebar();
+            renderMainContent();
+        }
+
+        function removeApp(appId) {
+            if (!confirm('Remove this app and its reviews?')) return;
+
+            state.apps = state.apps.filter(a => a.id !== appId);
+            delete state.reviews[appId];
+
+            saveAppsToLocalStorage();
+            localStorage.removeItem(STORAGE_KEYS.REVIEWS_PREFIX + appId);
+
+            fetch(`/api/saved-apps/${appId}`, { method: 'DELETE' }).catch(() => {});
+
+            if (state.selectedAppId === appId) {
+                state.selectedAppId = state.apps[0]?.id || null;
+                saveSelectedApp(state.selectedAppId);
+            }
+
+            renderSidebar();
+            renderMainContent();
+            showToast('App removed', 'success');
+        }
+
+        async function refreshReviews() {
+            if (!state.selectedAppId || state.isLoading) return;
+
+            const app = state.apps.find(a => a.id === state.selectedAppId);
+            state.isLoading = true;
+            renderMainContent();
+
+            showToast(`Refreshing reviews for ${app.name}...`, 'info');
+
+            try {
+                const newReviews = await fetchReviews(state.selectedAppId, {
+                    fetchMode: 'optimized-fast',
+                    maxPages: 10
+                });
+
+                // Merge with existing reviews (keep existing, add new)
+                const existingReviews = state.reviews[state.selectedAppId] || [];
+                const existingIds = new Set(existingReviews.map(r => r.id));
+
+                const uniqueNewReviews = newReviews.filter(r => !existingIds.has(r.id));
+                const mergedReviews = [...existingReviews, ...uniqueNewReviews];
+
+                state.reviews[state.selectedAppId] = mergedReviews;
+                saveReviewsToLocalStorage(state.selectedAppId, mergedReviews);
+                saveReviewsToBackend(state.selectedAppId, mergedReviews);
+
+                state.isLoading = false;
+                renderSidebar();
+                renderMainContent();
+
+                const newWrittenCount = uniqueNewReviews.filter(r => r.content && r.content.trim().length > 0).length;
+                showToast(`Found ${newWrittenCount} new reviews. Total: ${mergedReviews.length}`, 'success');
+
+            } catch (error) {
+                showToast(`Error refreshing: ${error.message}`, 'error');
+                state.isLoading = false;
+                renderMainContent();
+            }
+        }
+
+        // ===============================
+        // FILTERING
+        // ===============================
+        function applyFilters() {
+            const rating = document.getElementById('filterRating')?.value;
+            const version = document.getElementById('filterVersion')?.value;
+            const country = document.getElementById('filterCountry')?.value;
+            const keyword = document.getElementById('filterKeyword')?.value.toLowerCase();
+
+            let reviews = state.reviews[state.selectedAppId] || [];
+
+            // Only show reviews with content
+            reviews = reviews.filter(r => r.content && r.content.trim().length > 0);
+
+            if (rating) {
+                reviews = reviews.filter(r => r.rating === parseInt(rating));
+            }
+            if (version) {
+                reviews = reviews.filter(r => r.version === version);
+            }
+            if (country) {
+                reviews = reviews.filter(r => r.country === country);
+            }
+            if (keyword) {
+                reviews = reviews.filter(r =>
+                    (r.content && r.content.toLowerCase().includes(keyword)) ||
+                    (r.title && r.title.toLowerCase().includes(keyword))
+                );
+            }
+
+            document.getElementById('reviewsList').innerHTML = renderReviews(reviews);
+            document.getElementById('reviewCount').textContent = `${reviews.length} reviews`;
+        }
+
+        // ===============================
+        // EXPORT
+        // ===============================
+        async function exportData(format) {
+            const reviews = state.reviews[state.selectedAppId];
+            const writtenReviews = reviews?.filter(r => r.content && r.content.trim().length > 0) || [];
+
+            if (writtenReviews.length === 0) {
+                showToast('No reviews to export', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/export', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ reviews: writtenReviews, format })
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    showToast(`Exported to data/${data.filename}`, 'success');
+                } else {
+                    showToast(`Export failed: ${data.error}`, 'error');
+                }
+            } catch (error) {
+                showToast(`Export error: ${error.message}`, 'error');
+            }
+        }
+
+        // ===============================
+        // UTILITIES
+        // ===============================
+        function calculateStats(reviews) {
+            if (reviews.length === 0) {
+                return {
+                    totalReviews: 0,
+                    averageRating: '0.0',
+                    versionDistribution: {},
+                    countryDistribution: {}
+                };
+            }
+
+            const stats = {
+                totalReviews: reviews.length,
+                versionDistribution: {},
+                countryDistribution: {}
+            };
+
+            let totalRating = 0;
+            reviews.forEach(r => {
+                totalRating += r.rating || 0;
+                if (r.version) stats.versionDistribution[r.version] = (stats.versionDistribution[r.version] || 0) + 1;
+                if (r.country) stats.countryDistribution[r.country] = (stats.countryDistribution[r.country] || 0) + 1;
+            });
+
+            stats.averageRating = (totalRating / reviews.length).toFixed(1);
+            return stats;
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function formatDate(dateString) {
+            if (!dateString) return 'Unknown';
+            try {
+                return new Date(dateString).toLocaleDateString('en-US', {
+                    year: 'numeric',
+                    month: 'short',
+                    day: 'numeric'
+                });
+            } catch {
+                return 'Unknown';
+            }
+        }
+
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toast');
+            toast.className = `toast visible ${type}`;
+            toast.textContent = message;
+
+            setTimeout(() => {
+                toast.classList.remove('visible');
+            }, 4000);
+        }
+
+        function showAddAppModal() {
+            document.getElementById('addAppModal').classList.add('active');
+            document.getElementById('newAppId').value = '';
+            document.getElementById('newAppId').focus();
+        }
+
+        function hideAddAppModal() {
+            document.getElementById('addAppModal').classList.remove('active');
+        }
+
+        function handleModalClick(event) {
+            if (event.target.classList.contains('modal-overlay')) {
+                hideAddAppModal();
+            }
+        }
+
+        // ===============================
+        // INITIALIZATION
+        // ===============================
+        async function init() {
+            loadFromLocalStorage();
+            renderSidebar();
+            renderMainContent();
+
+            // Load from backend in background
+            await loadFromBackend();
+            renderSidebar();
+
+            // If we have apps but none selected, select the first one
+            if (state.apps.length > 0 && !state.selectedAppId) {
+                state.selectedAppId = state.apps[0].id;
+                saveSelectedApp(state.selectedAppId);
+                renderSidebar();
+                renderMainContent();
+            }
+        }
+
+        // Event listeners
+        document.addEventListener('DOMContentLoaded', init);
+
+        document.getElementById('newAppId').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') addNewApp();
+        });
+    </script>
+</body>
+</html>

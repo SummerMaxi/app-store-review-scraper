@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Data files (contains scraped reviews)
+data/apps/
+data/*.json
+data/*.csv
+
+# Keep data directory structure
+!data/.gitkeep
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Environment
+.env
+.env.local
