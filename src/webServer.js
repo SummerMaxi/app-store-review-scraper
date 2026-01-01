@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import open from 'open';
 import { AppStoreReviewScraper } from './reviewScraper.js';
 import { OptimizedAppStoreReviewScraper } from './optimizedScraper.js';
+import { AmpAppStoreReviewScraper } from './ampScraper.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,6 +20,7 @@ app.use(express.static(path.join(__dirname, '../public')));
 // Store scrapers for reuse
 const scrapers = new Map();
 const optimizedScrapers = new Map();
+const ampScrapers = new Map();
 
 // API Routes
 app.post('/api/fetch-reviews', async (req, res) => {
@@ -73,6 +75,24 @@ app.post('/api/fetch-reviews', async (req, res) => {
       case 'major-countries':
         console.log(`📍 Fetching from 16 major countries`);
         reviews = await scraper.getAllReviewsFromMajorCountries(maxPages);
+        break;
+      case 'amp-fast':
+        console.log(`⚡ Starting AMP API FAST fetch (20 priority countries)`);
+        let ampScraperFast = ampScrapers.get(appId);
+        if (!ampScraperFast) {
+          ampScraperFast = new AmpAppStoreReviewScraper(appId);
+          ampScrapers.set(appId, ampScraperFast);
+        }
+        reviews = await ampScraperFast.getFastReviews(2000);
+        break;
+      case 'amp-maximum':
+        console.log(`⚡ Starting AMP API MAXIMUM fetch (50 countries)`);
+        let ampScraperMax = ampScrapers.get(appId);
+        if (!ampScraperMax) {
+          ampScraperMax = new AmpAppStoreReviewScraper(appId);
+          ampScrapers.set(appId, ampScraperMax);
+        }
+        reviews = await ampScraperMax.getMaximumReviews(5000);
         break;
       case 'custom':
       default:
